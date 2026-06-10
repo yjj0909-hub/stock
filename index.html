@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 스톡인사이트 (AI Stock Insight)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            stockRed: {
+              light: '#fef2f2',
+              DEFAULT: '#e11d48', // 조금 더 선명한 장미빛 레드
+              dark: '#be123c'
+            },
+            stockBlue: {
+              light: '#eff6ff',
+              DEFAULT: '#2563eb', // 시인성 높은 블루
+              dark: '#1d4ed8'
+            },
+            brightBg: '#f8fafc',
+            brightCard: '#ffffff',
+            brightBorder: '#e2e8f0'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* 통통 튀는 별 애니메이션 */
+    @keyframes starBounce {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.4); }
+    }
+    .star-active {
+      animation: starBounce 0.3s ease-out;
+      color: #f59e0b !important;
+    }
+    /* 드로어 트랜지션 */
+    .drawer-transition {
+      transition: transform 0.3s ease-in-out;
+    }
+    /* 고급스러운 밝은 그라데이션 배경 이미지 효과 */
+    .premium-light-bg {
+      background-color: #f4f6fb;
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(224, 242, 254, 0.6) 0px, transparent 50%),
+        radial-gradient(at 50% 0%, rgba(238, 242, 255, 0.7) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(254, 243, 199, 0.4) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(241, 245, 249, 1) 0px, transparent 100%);
+      background-attachment: fixed;
+    }
+  </style>
+</head>
+<body class="premium-light-bg text-slate-800 font-sans h-full flex flex-col antialiased">
+
+  <!-- 헤더 (Header) -->
+  <header class="bg-white/80 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 px-4 py-3 md:px-6 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <!-- 로고 및 서비스명 -->
+      <div class="flex items-center space-x-3">
+        <div class="bg-gradient-to-tr from-stockRed to-stockBlue p-2.5 rounded-xl shadow-lg shadow-stockRed/10">
+          <i class="fa-solid fa-chart-line text-xl text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl md:text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2">
+            AI 스톡인사이트 <span class="text-[10px] bg-rose-500 text-white font-bold px-2 py-0.5 rounded-full">PRO</span>
+          </h1>
+          <p class="text-[11px] text-slate-500 font-medium">인공지능 기반 실시간 주가 예측 & 추천 엔진</p>
+        </div>
+      </div>
+
+      <!-- 실시간 지수 및 날짜/새로고침 -->
+      <div class="flex flex-wrap items-center gap-3 text-xs md:text-sm">
+        <!-- 가상 지수 정보 -->
+        <div class="flex items-center space-x-3 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200">
+          <div class="flex items-center gap-1">
+            <span class="text-slate-600 font-medium">KOSPI</span>
+            <span id="kospi-val" class="font-bold text-stockRed">2,684.50</span>
+            <span id="kospi-change" class="text-[10px] text-stockRed font-semibold">+1.14%</span>
+          </div>
+          <div class="w-[1px] h-3 bg-slate-300"></div>
+          <div class="flex items-center gap-1">
+            <span class="text-slate-600 font-medium">KOSDAQ</span>
+            <span id="kosdaq-val" class="font-bold text-stockBlue">862.15</span>
+            <span id="kosdaq-change" class="text-[10px] text-stockBlue font-semibold">-0.42%</span>
+          </div>
+        </div>
+
+        <!-- 갱신 버튼 및 날짜 -->
+        <div class="flex items-center gap-2">
+          <span id="current-date" class="text-slate-600 font-mono hidden sm:inline">2026.06.10</span>
+          <button id="btn-refresh" class="bg-white hover:bg-slate-50 active:scale-95 text-slate-700 font-semibold px-3 py-2 rounded-lg border border-slate-200 flex items-center gap-1.5 transition-all min-h-[44px] shadow-sm" title="예측 데이터 강제 갱신">
+            <i class="fa-solid fa-arrows-rotate text-xs text-slate-500"></i>
+            <span class="text-xs">데이터 갱신</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 레이아웃 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col gap-6 overflow-x-hidden">
+    
+    <!-- AI 예측 브리핑 대시보드 (Top 3 상승/하락) -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      
+      <!-- 오늘의 상승 예측 Top 3 -->
+      <div class="bg-white/90 backdrop-blur-sm p-5 rounded-2xl border border-rose-200/80 shadow-md">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-stockRed inline-block animate-ping"></span>
+            <i class="fa-solid fa-arrow-trend-up text-stockRed"></i> 오늘의 상승 예측 Top 3
+          </h2>
+          <span class="text-[11px] bg-rose-50 text-rose-600 font-semibold px-2.5 py-0.5 rounded-full border border-rose-100">AI 분석완료</span>
+        </div>
+        <div id="rise-cards-container" class="space-y-3">
+          <!-- JS 템플릿 삽입 영역 -->
+        </div>
+      </div>
+
+      <!-- 오늘의 하락 예측 Top 3 -->
+      <div class="bg-white/90 backdrop-blur-sm p-5 rounded-2xl border border-blue-200/80 shadow-md">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-stockBlue inline-block"></span>
+            <i class="fa-solid fa-arrow-trend-down text-stockBlue"></i> 오늘의 하락 예측 Top 3
+          </h2>
+          <span class="text-[11px] bg-blue-50 text-blue-600 font-semibold px-2.5 py-0.5 rounded-full border border-blue-100">리스크 관리 필요</span>
+        </div>
+        <div id="fall-cards-container" class="space-y-3">
+          <!-- JS 템플릿 삽입 영역 -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 검색, 필터 및 탭 전환부 -->
+    <section class="bg-white/90 backdrop-blur-sm p-4 rounded-xl border border-slate-200/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-sm">
+      <!-- 탭 버튼 목록 -->
+      <div class="flex border-b border-slate-100 md:border-b-0 space-x-1 p-1 bg-slate-100 rounded-lg">
+        <button id="tab-all" class="tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md bg-white text-slate-900 shadow-sm min-h-[44px]">
+          전체 종목
+        </button>
+        <button id="tab-bookmarks" class="tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md text-slate-500 hover:text-slate-900 min-h-[44px] flex items-center gap-1.5">
+          <i class="fa-solid fa-star text-amber-500"></i> 관심 종목 <span id="bookmark-count" class="bg-slate-200 text-slate-700 text-[10px] px-1.5 py-0.5 rounded-full font-bold">0</span>
+        </button>
+      </div>
+
+      <!-- 검색어 입력 및 업종 필터 -->
+      <div class="flex flex-col sm:flex-row gap-3 flex-1 md:max-w-2xl justify-end">
+        <!-- 검색바 -->
+        <div class="relative flex-1">
+          <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </span>
+          <input type="text" id="search-input" placeholder="종목명 또는 심볼 검색..." class="w-full bg-slate-50 text-slate-900 pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-stockRed text-sm min-h-[44px]" autocomplete="off">
+        </div>
+
+        <!-- 업종 필터 셀렉트 -->
+        <select id="sector-filter" class="bg-slate-50 text-slate-900 px-3 py-2.5 rounded-lg border border-slate-200 focus:outline-none text-sm min-h-[44px] cursor-pointer font-medium">
+          <option value="ALL">전체 업종</option>
+          <option value="IT">IT / 반도체</option>
+          <option value="BIO">바이오 / 헬스케어</option>
+          <option value="AUTO">자동차 / 모빌리티</option>
+          <option value="ENERGY">2차전지 / 에너지</option>
+          <option value="PLATFORM">콘텐츠 / 플랫폼</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- 종목 리스트 뷰 영역 -->
+    <section>
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="list-title" class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-list text-slate-500"></i> 한국 주가 예측 대상 종목 목록 (<span id="visible-count">0</span>)
+        </h3>
+        <p class="text-xs text-slate-500 font-medium">카드를 누르면 상세한 분석 리포트가 나타납니다.</p>
+      </div>
+
+      <!-- 빈 리스트 알림 피드백 -->
+      <div id="empty-state" class="hidden bg-white/50 border border-dashed border-slate-300 p-12 text-center rounded-2xl">
+        <i class="fa-regular fa-folder-open text-4xl text-slate-400 mb-3 block"></i>
+        <p class="text-slate-600 font-bold">검색 조건에 맞는 종목이 존재하지 않습니다.</p>
+        <p class="text-xs text-slate-500 mt-1">철자를 확인하거나 다른 검색 필터를 적용해보세요.</p>
+      </div>
+
+      <!-- 리스트 레이아웃 -->
+      <div id="stock-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <!-- JS로 채워짐 -->
+      </div>
+    </section>
+  </main>
+
+  <!-- 상세 분석 슬라이드-인 드로어 (Slide-in Drawer) 및 오버레이 -->
+  <div id="drawer-overlay" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 hidden transition-opacity duration-300 opacity-0"></div>
+  <aside id="detail-drawer" class="fixed top-0 right-0 h-full w-full sm:w-[500px] md:w-[580px] bg-white border-l border-slate-200 z-50 shadow-2xl drawer-transition translate-x-full flex flex-col">
+    <!-- 드로어 헤더 -->
+    <div class="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <button id="btn-close-drawer" class="text-slate-500 hover:text-slate-950 p-2 hover:bg-slate-200 rounded-lg transition-colors min-h-[44px] min-w-[44px]" title="닫기">
+          <i class="fa-solid fa-arrow-right text-lg"></i>
+        </button>
+        <div>
+          <h2 id="drawer-stock-name" class="text-lg font-black text-slate-900">삼성전자</h2>
+          <span id="drawer-stock-code" class="font-mono text-xs text-slate-500 font-semibold">005930.KS</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-1">
+        <button id="drawer-btn-bookmark" class="p-2 text-slate-400 hover:text-amber-500 hover:bg-slate-200 rounded-lg transition-all min-h-[44px] min-w-[44px]" title="즐겨찾기">
+          <i class="fa-regular fa-star text-lg"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- 드로어 바디 (스크롤 가능) -->
+    <div class="flex-1 overflow-y-auto p-5 space-y-6">
+      
+      <!-- 실시간 가격 정보 요약 카드 -->
+      <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex items-center justify-between">
+        <div>
+          <p class="text-[11px] text-slate-500 font-semibold">현재 예측 주가 기준</p>
+          <p id="drawer-stock-price" class="text-2xl font-black font-mono tracking-tight text-slate-900">72,400원</p>
+        </div>
+        <div class="text-right">
+          <span id="drawer-stock-badge" class="px-3 py-1 rounded-full text-xs font-bold inline-block mb-1 bg-rose-50 text-rose-600 border border-rose-100">
+            매수 추천
+          </span>
+          <div class="font-mono text-xs font-bold" id="drawer-stock-changes">
+            <span class="text-stockRed">+1.2%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- AI 예측 신뢰도 & 기대수익률 게이지 영역 -->
+      <div class="grid grid-cols-2 gap-4">
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
+          <p class="text-xs text-slate-500 font-medium mb-1">AI 기대 변동률</p>
+          <div class="text-xl font-black flex items-center justify-center gap-1" id="drawer-expect-rate">
+            <i class="fa-solid fa-caret-up text-stockRed"></i>
+            <span class="text-stockRed font-black">12.5%</span>
+          </div>
+        </div>
+        <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
+          <p class="text-xs text-slate-500 font-medium mb-1">예측 신뢰도</p>
+          <div class="text-xl font-black text-slate-900 flex items-center justify-center gap-1">
+            <i class="fa-solid fa-shield-halved text-emerald-500"></i>
+            <span id="drawer-confidence" class="font-black">88%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 차트 영역 -->
+      <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-2 shadow-sm">
+        <div class="flex items-center justify-between">
+          <h4 class="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+            <i class="fa-solid fa-chart-line text-stockRed"></i> 최근 일주일 주가 추이
+          </h4>
+          <span class="text-[10px] text-slate-500 font-mono font-semibold">단위: 원</span>
+        </div>
+        <div class="relative h-[220px] w-full">
+          <canvas id="drawer-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- AI 종합 진단 리포트 -->
+      <div class="space-y-2">
+        <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-robot text-stockRed"></i> AI 종합 리포트 및 근거
+        </h4>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 space-y-3 shadow-sm">
+          <div class="flex items-start gap-2.5">
+            <div class="bg-gradient-to-tr from-stockRed to-amber-500 text-white rounded-lg p-1.5 mt-0.5">
+              <i class="fa-solid fa-wand-magic-sparkles text-xs"></i>
+            </div>
+            <div>
+              <p class="text-xs text-slate-500 font-bold mb-0.5">AI 한 줄 분석 요약</p>
+              <p id="drawer-ai-summary" class="text-sm text-slate-800 leading-relaxed font-semibold">
+                서버 메모리 반도체의 높은 교체 수요와 수주 잔고 증가로 장기적 우상향 국면이 명확해지고 있습니다.
+              </p>
+            </div>
+          </div>
+          <div class="h-[1px] bg-slate-100"></div>
+          <div>
+            <p class="text-xs text-slate-500 font-bold mb-1.5 flex items-center gap-1">
+              <i class="fa-solid fa-hashtag text-amber-500"></i> 커뮤니티 핵심 키워드
+            </p>
+            <div id="drawer-keywords" class="flex flex-wrap gap-1.5">
+              <!-- JS 템플릿 삽입 영역 -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 관련 뉴스 및 소식 피드 -->
+      <div class="space-y-2">
+        <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+          <i class="fa-solid fa-newspaper text-slate-500"></i> AI 추천 근거 관련 뉴스 목록
+        </h4>
+        <div id="drawer-news-list" class="space-y-2">
+          <!-- JS 템플릿 삽입 영역 -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 하단 매매 분석 결론 -->
+    <div class="p-4 bg-slate-50 border-t border-slate-200 grid grid-cols-2 gap-3">
+      <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+        <div class="text-[10px] text-slate-500 font-bold">예상 목표가</div>
+        <div id="drawer-target-price" class="text-sm font-bold font-mono text-rose-600">85,000원</div>
+      </div>
+      <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+        <div class="text-[10px] text-slate-500 font-bold">예상 손절가</div>
+        <div id="drawer-stop-loss" class="text-sm font-bold font-mono text-stockBlue">68,000원</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 하단 푸터 -->
+  <footer class="bg-slate-200/50 border-t border-slate-300 py-6 px-4 text-center text-xs text-slate-600">
+    <div class="max-w-7xl mx-auto space-y-2">
+      <p class="font-medium">본 플랫폼에서 제공하는 AI 주가 예측 결과 및 관련 시황 정보는 AI가 가상으로 시뮬레이션한 참고용 자료입니다.</p>
+      <p class="font-medium text-slate-500">실제 주식 시장 거래 결과를 보장하지 않으며, 모든 투자 의사결정에 따른 법적 책임은 투자자 본인에게 있습니다.</p>
+      <p class="text-slate-500 font-mono font-bold">© 2026 AI Stock Insight. All rights reserved.</p>
+    </div>
+  </footer>
+
+  <!-- 토스트 알림 (Toast Notification) -->
+  <div id="toast-noti" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white border border-emerald-500/30 px-5 py-3.5 rounded-xl shadow-2xl flex items-center gap-3 max-w-sm w-11/12 text-xs md:text-sm z-50 transition-all duration-300 pointer-events-none transform translate-y-12 opacity-0">
+    <div class="bg-emerald-500/20 text-emerald-400 p-2 rounded-lg">
+      <i class="fa-solid fa-circle-check"></i>
+    </div>
+    <div>
+      <p id="toast-msg" class="font-semibold text-slate-100">데이터가 성공적으로 업데이트되었습니다.</p>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************
+     * 1. 모의 데이터셋 (Mock Data) 구축
+     * 12개의 한국 시장 핵심 대형 종목 및 가상 정보
+     *************************************************************/
+    const STOCK_DATA_TEMPLATE = [
+      {
+        id: "STK001",
+        name: "삼성전자",
+        code: "005930.KS",
+        sector: "IT",
+        price: 72400,
+        direction: "UP", // UP: 상승예측, DOWN: 하락예측
+        confidence: 88, // 예측 신뢰도 %
+        expectRate: 12.5, // 기대 변동률 %
+        aiOpinion: "메모리 반도체 공급 부족 수혜",
+        aiSummary: "서버 중심의 고대역폭메모리(HBM) 신규 공급 확대 소식과 장기적 경기 반등 흐름이 겹쳐 중기적 상승 동력이 가속화되고 있습니다. 실질 실적 턴어라운드 신뢰도가 매우 높습니다.",
+        keywords: ["HBM3E", "반도체수출", "실적회복", "서버수요"],
+        targetPrice: 85000,
+        stopLoss: 68000,
+        history: [69800, 70200, 71500, 71100, 72000, 71800, 72400],
+        news: [
+          { title: "[단독] 삼성전자, 글로벌 빅테크 기업에 차세대 HBM 양산 납품 승인 임박", url: "https://finance.naver.com" },
+          { title: "K-반도체 5월 수출액 전년 대비 42% 폭등... '슈퍼 사이클' 재현 기대감", url: "https://finance.naver.com" },
+          { title: "증권가 종합 분석: '상반기 바닥 다진 삼전, 목표 주가 일제히 상향 조정'", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK002",
+        name: "SK하이닉스",
+        code: "000660.KS",
+        sector: "IT",
+        price: 182300,
+        direction: "UP",
+        confidence: 94,
+        expectRate: 18.2,
+        aiOpinion: "HBM 주도권 장악에 따른 역대급 실적",
+        aiSummary: "글로벌 AI 서버용 전용 가속기에 탑재되는 최선단 고대역폭 메모리의 압도적인 시장 점유율로 당분간 독주 구조가 강화될 것입니다. 해외 큰손 기금 유입이 긍정적입니다.",
+        keywords: ["AI반도체", "엔비디아파트너", "어닝서프라이즈", "초격차"],
+        targetPrice: 220000,
+        stopLoss: 165000,
+        history: [168000, 172000, 175400, 174000, 180000, 179500, 182300],
+        news: [
+          { title: "SK하이닉스 최고경영진, 대만 협력체 공고화 선언... 고정 거래선 안정성 확보", url: "https://finance.naver.com" },
+          { title: "기관/외인 동반 순매수 1위 등극... 시가총액 격차 점진적 확대", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK003",
+        name: "LG에너지솔루션",
+        code: "373220.KS",
+        sector: "ENERGY",
+        price: 368000,
+        direction: "DOWN",
+        confidence: 76,
+        expectRate: -8.4,
+        aiOpinion: "전방 EV 수요 둔화 우려 지속",
+        aiSummary: "유럽 및 북미 지역의 일시적인 전기차 캐즘(Chasm) 현상으로 주요 계약물량의 단기 출하량 지연이 관측됩니다. 리튬 등 핵심 광물가 하락으로 평균판매가격(ASP) 하락 리스크가 있습니다.",
+        keywords: ["배터리캐즘", "셀납품조정", "리튬가격변동", "유럽보조금축소"],
+        targetPrice: 410000,
+        stopLoss: 330000,
+        history: [392000, 385000, 388000, 376000, 372000, 371500, 368000],
+        news: [
+          { title: "글로벌 전기차 제조사 일시 감산 및 내연기관 전환 발표... 2차전지주 동반 약세", url: "https://finance.naver.com" },
+          { title: "배터리 수주 잔고는 여전히 굳건하나, 단기 실적 모멘텀 부재 분석", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK004",
+        name: "삼성바이오로직스",
+        code: "207940.KS",
+        sector: "BIO",
+        price: 815000,
+        direction: "UP",
+        confidence: 81,
+        expectRate: 9.3,
+        aiOpinion: "신규 5공장 풀가동 및 대규모 해외 수주",
+        aiSummary: "안정적인 생산 캐파를 기반으로 미국과 유럽 주요 제약사들의 항체 의약품 위탁 개발 수주가 폭증하고 있습니다. 환율 상승에 따른 환차익 수혜 효과도 실적에 우호적으로 반영될 전망입니다.",
+        keywords: ["CMO강자", "항체의약품", "바이오안보법수혜", "수주잔고사상최대"],
+        targetPrice: 950000,
+        stopLoss: 780000,
+        history: [790000, 792000, 804000, 801000, 809000, 807000, 815000],
+        news: [
+          { title: "[공시] 삼성바이오, 1.2조원 규모 초대형 의약품 위탁생산 계약 수주", url: "https://finance.naver.com" },
+          { title: "미국 하원 '생물보안법' 통과 가능성 가속... 아시아 CMO 대체재 부각", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK005",
+        name: "현대자동차",
+        code: "005380.KS",
+        sector: "AUTO",
+        price: 242000,
+        direction: "UP",
+        confidence: 89,
+        expectRate: 14.1,
+        aiOpinion: "고부가가치 하이브리드 차종 판매 돌풍",
+        aiSummary: "순수 전기차 지연 상황 속에서 강력한 하이브리드(HEV) 차종 라인업이 글로벌 실적을 완벽 방어하고 있습니다. 주주 환원 정책 강화(자사주 매입 소각 등) 기조가 호재입니다.",
+        keywords: ["하이브리드대박", "밸류업프로그램", "미국인디애나공장", "자사주소각"],
+        targetPrice: 285000,
+        stopLoss: 220000,
+        history: [225000, 228000, 235000, 231000, 240000, 238000, 242000],
+        news: [
+          { title: "현대차·기아, 1분기 글로벌 영업이익률 도요타마저 위협... 최고 전성기", url: "https://finance.naver.com" },
+          { title: "'기업가치 제고 계획' 이달 말 공시... 대규모 배당 확대 조치 유력", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK006",
+        name: "네이버(NAVER)",
+        code: "035420.KS",
+        sector: "PLATFORM",
+        price: 172000,
+        direction: "DOWN",
+        confidence: 83,
+        expectRate: -11.2,
+        aiOpinion: "광고 시장 위축 및 글로벌 플랫폼 공세",
+        aiSummary: "C-커머스(알리/테무 등)의 초저가 해외 직구 쇼핑 습격으로 커머스 수수료 성장이 크게 위축될 위기에 처해 있습니다. 인건비 상승에 따른 마진 압박 요인이 지속 제기됩니다.",
+        keywords: ["커머스점유율방어", "광고단가하락", "외국인순매도", "AI검색경쟁"],
+        targetPrice: 195000,
+        stopLoss: 155000,
+        history: [189000, 185000, 182000, 184500, 178000, 174000, 172000],
+        news: [
+          { title: "국내 이커머스 격돌... 중국 쇼핑앱 급상승에 네이버 쇼핑 성장 정체 기조", url: "https://finance.naver.com" },
+          { title: "클라우드 AI 신사업 수익화 시점 뒤로 지연... 투자 기관 일제히 매도의견", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK007",
+        name: "카카오",
+        code: "035720.KS",
+        sector: "PLATFORM",
+        price: 43500,
+        direction: "DOWN",
+        confidence: 79,
+        expectRate: -15.4,
+        aiOpinion: "사법 리스크 지각 변동 및 성장 둔화",
+        aiSummary: "경영진 사법 처리 및 내부 쇄신 지연에 따른 신규 투자 위축 국면입니다. 핵심 플랫폼인 카카오톡 탭 전반의 트래픽은 유지 중이나 대형 광고주 이탈 방어가 과제입니다.",
+        keywords: ["사법리스크", "경영쇄신", "비주력부문매각", "성장엔진피로"],
+        targetPrice: 49000,
+        stopLoss: 37000,
+        history: [49800, 48500, 47200, 46900, 45200, 44100, 43500],
+        news: [
+          { title: "사법 당국 구속 수사 속행... 카카오, 전방위적 신사업 인수합병 제동", url: "https://finance.naver.com" },
+          { title: "성장률 한계 직면한 플랫폼 카카오, 구조조정 및 인력 효율화 착수", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK008",
+        name: "셀트리온",
+        code: "068270.KS",
+        sector: "BIO",
+        price: 189000,
+        direction: "UP",
+        confidence: 85,
+        expectRate: 11.8,
+        aiOpinion: "짐펜트라 미국 신규 출시 성과 가시화",
+        aiSummary: "세계 최초의 피하주사형 자가면역치료제 '짐펜트라'가 미국 처방약급여관리업체(PBM) 등재를 완료하여 본격적인 처방 급상승세가 감지됩니다. 통합 시너지 합병 비용도 해소 중입니다.",
+        keywords: ["짐펜트라출격", "PBM처방목록", "바이오시밀러합병", "미국매출본격화"],
+        targetPrice: 225000,
+        stopLoss: 172000,
+        history: [178000, 181000, 185000, 182300, 186000, 184500, 189000],
+        news: [
+          { title: "셀트리온, 미국 대형 약국 체인 산하 PBM과 짐펜트라 전격 계약 완료", url: "https://finance.naver.com" },
+          { title: "유럽 학회 발표서 바이오시밀러 3종 신규 효능 및 마진 극대화 입증 성공", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK009",
+        name: "기아",
+        code: "000270.KS",
+        sector: "AUTO",
+        price: 115000,
+        direction: "UP",
+        confidence: 91,
+        expectRate: 15.6,
+        aiOpinion: "역대 최대 배당 및 막강한 해외 RV 판매",
+        aiSummary: "카니발, 쏘렌토 등 고마진 레저용 차량(RV)의 해외 시장 믹스 개선에 힘입어 전례 없는 영업이익을 경신 중입니다. 자사주 소각 규모 확대 등 적극적인 밸류업 선도 기업입니다.",
+        keywords: ["쏘렌토수출", "고배당주", "RV판매질주", "주주친화경영"],
+        targetPrice: 140000,
+        stopLoss: 102000,
+        history: [102000, 105000, 109800, 108400, 112000, 111500, 115000],
+        news: [
+          { title: "기아, 사상 최대 실적 기반으로 '연말 배당 수익률 8%' 돌파 예측 제시", url: "https://finance.naver.com" },
+          { title: "국내외 공장 자동화 혁신으로 영업이익 극대화 흐름 지속 분석", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK010",
+        name: "에코프로비엠",
+        code: "247540.KQ",
+        sector: "ENERGY",
+        price: 195000,
+        direction: "DOWN",
+        confidence: 82,
+        expectRate: -14.8,
+        aiOpinion: "양극재 판가 하락 및 공급망 중복",
+        aiSummary: "리튬 및 니켈 가격의 장기 하방 압력으로 인해 주력 생산품인 삼원계 양극재의 분기별 단가 조정 리스크가 아직 해소되지 못했습니다. 고평가 밸류에이션 부담이 제기되고 있습니다.",
+        keywords: ["양극재판가", "배터리소재조정", "리튬동향관망", "공매도잔고"],
+        targetPrice: 220000,
+        stopLoss: 165000,
+        history: [228000, 219000, 212000, 215000, 201000, 198000, 195000],
+        news: [
+          { title: "광물 원자재 약세 장기화 국면... '양극재 제조사 수익 구조 일시적 악화'", url: "https://finance.naver.com" },
+          { title: "단기 급상승 반등 동력 부족, 하반기 미국 대선 이후 배터리 정책 확인 필요", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK011",
+        name: "카카오뱅크",
+        code: "323410.KS",
+        sector: "PLATFORM",
+        price: 21500,
+        direction: "DOWN",
+        confidence: 74,
+        expectRate: -9.5,
+        aiOpinion: "연체율 상승에 따른 충당금 리스크",
+        aiSummary: "고금리 장기화의 여파로 인해 개인 및 자영업자 신용 대출 부문에서의 건전성 지표가 일시 악화되었습니다. 대손 충당금 적립액이 증가하여 순이익 성장이 둔화되는 양상입니다.",
+        keywords: ["가계부채상승", "순이자마진NIM", "연체율경보", "충당금적립"],
+        targetPrice: 24500,
+        stopLoss: 18800,
+        history: [23800, 23100, 22800, 22900, 22100, 21800, 21500],
+        news: [
+          { title: "은행권 가계 대출 심사 강화 정책 시행... 카뱅 여신 성장률 직격탄 우려", url: "https://finance.naver.com" },
+          { title: "충당금 버퍼 확보 위한 이익 유보 조치... 적극적인 배당 확정 지연 분석", url: "https://finance.naver.com" }
+        ]
+      },
+      {
+        id: "STK012",
+        name: "한화오션",
+        code: "042660.KS",
+        sector: "ENERGY",
+        price: 32500,
+        direction: "UP",
+        confidence: 86,
+        expectRate: 16.5,
+        aiOpinion: "고부가가치 LNG선 수주 랠리 가동",
+        aiSummary: "글로벌 천연가스 운반 시장 수요 급증으로 척당 수억 달러에 육박하는 LNG 운반선 건조 마진이 본격 정산되기 시작했습니다. 상선 및 군수 방산 잠수함 수출 파이프라인도 확장세입니다.",
+        keywords: ["LNG선수주", "선가상승추세", "방산잠수함수출", "조선업슈퍼사이클"],
+        targetPrice: 41000,
+        stopLoss: 28500,
+        history: [28200, 28900, 29800, 29400, 31000, 30700, 32500],
+        news: [
+          { title: "[단독] 한화오션, 중동 선사 대상 차세대 친환경 가스 운반선 4척 계약 임박", url: "https://finance.naver.com" },
+          { title: "글로벌 신조선가 지수 최고점 근접... 조선 3사 흑자 폭 대폭 증가 전망", url: "https://finance.naver.com" }
+        ]
+      }
+    ];
+
+    /*************************************************************
+     * 2. 전역 상태 관리 및 초기화
+     *************************************************************/
+    let stockList = [];
+    let bookmarks = [];
+    let currentFilterTab = "ALL"; // ALL, BOOKMARKS
+    let activeFilterSector = "ALL";
+    let activeSearchQuery = "";
+    let activeDetailStockId = null;
+    let chartInstance = null;
+
+    // 로컬 스토리지 키
+    const LOCAL_STORAGE_KEY = "AI_STOCK_INSIGHT_BOOKMARKS";
+
+    // DOM 요소 캐싱
+    const riseContainer = document.getElementById("rise-cards-container");
+    const fallContainer = document.getElementById("fall-cards-container");
+    const stockGrid = document.getElementById("stock-grid");
+    const emptyState = document.getElementById("empty-state");
+    const listTitle = document.getElementById("list-title");
+    const visibleCountText = document.getElementById("visible-count");
+    
+    const tabAll = document.getElementById("tab-all");
+    const tabBookmarks = document.getElementById("tab-bookmarks");
+    const bookmarkCountBadge = document.getElementById("bookmark-count");
+    const searchInput = document.getElementById("search-input");
+    const sectorFilter = document.getElementById("sector-filter");
+    
+    // 드로어 요소
+    const drawerOverlay = document.getElementById("drawer-overlay");
+    const detailDrawer = document.getElementById("detail-drawer");
+    const btnCloseDrawer = document.getElementById("btn-close-drawer");
+    const drawerBtnBookmark = document.getElementById("drawer-btn-bookmark");
+    const drawerStockName = document.getElementById("drawer-stock-name");
+    const drawerStockCode = document.getElementById("drawer-stock-code");
+    const drawerStockPrice = document.getElementById("drawer-stock-price");
+    const drawerStockBadge = document.getElementById("drawer-stock-badge");
+    const drawerStockChanges = document.getElementById("drawer-stock-changes");
+    const drawerExpectRate = document.getElementById("drawer-expect-rate");
+    const drawerConfidence = document.getElementById("drawer-confidence");
+    const drawerAiSummary = document.getElementById("drawer-ai-summary");
+    const drawerKeywords = document.getElementById("drawer-keywords");
+    const drawerNewsList = document.getElementById("drawer-news-list");
+    const drawerTargetPrice = document.getElementById("drawer-target-price");
+    const drawerStopLoss = document.getElementById("drawer-stop-loss");
+
+    // 기타 UI 요소
+    const btnRefresh = document.getElementById("btn-refresh");
+    const currentDateEl = document.getElementById("current-date");
+    const toastNoti = document.getElementById("toast-noti");
+    const toastMsg = document.getElementById("toast-msg");
+
+    // 실시간 가상 코스피/코스닥 요소
+    const kospiVal = document.getElementById("kospi-val");
+    const kospiChange = document.getElementById("kospi-change");
+    const kosdaqVal = document.getElementById("kosdaq-val");
+    const kosdaqChange = document.getElementById("kosdaq-change");
+
+    /*************************************************************
+     * 3. 핵심 초기 데이터 셋업 및 가상 갱신 로직
+     *************************************************************/
+    function init() {
+      // 1. 현재 날짜 연동
+      const today = new Date();
+      currentDateEl.innerText = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, '0')}.${String(today.getDate()).padStart(2, '0')}`;
+
+      // 2. 관심 종목 데이터 로컬스토리지 복구
+      const savedBookmarks = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (savedBookmarks) {
+        try {
+          bookmarks = JSON.parse(savedBookmarks);
+        } catch (e) {
+          bookmarks = [];
+        }
+      }
+      updateBookmarkBadge();
+
+      // 3. 로컬 템플릿 복제하여 실제 데이터 리스트 생성
+      stockList = JSON.parse(JSON.stringify(STOCK_DATA_TEMPLATE));
+
+      // 4. 최초 지수 설정 및 변동 처리
+      generateVirtualIndices();
+
+      // 5. 대시보드 렌더링
+      renderTop3Section();
+
+      // 6. 리스트 및 그리드 렌더링
+      renderStockGrid();
+
+      // 이벤트 리스너 등록
+      registerEvents();
+    }
+
+    // 관심 종목 개수 갱신
+    function updateBookmarkBadge() {
+      bookmarkCountBadge.innerText = bookmarks.length;
+    }
+
+    // 가상 종합 주가 지수 랜덤 변동성
+    function generateVirtualIndices() {
+      const baseKospi = 2650 + Math.random() * 60;
+      const changeKospiPercent = ((baseKospi - 2650) / 2650 * 100).toFixed(2);
+      const isKospiUp = changeKospiPercent >= 0;
+
+      kospiVal.innerText = baseKospi.toFixed(2);
+      kospiVal.className = isKospiUp ? "font-bold text-stockRed" : "font-bold text-stockBlue";
+      kospiChange.innerText = `${isKospiUp ? '+' : ''}${changeKospiPercent}%`;
+      kospiChange.className = `text-[10px] font-semibold ${isKospiUp ? 'text-stockRed' : 'text-stockBlue'}`;
+
+      const baseKosdaq = 840 + Math.random() * 35;
+      const changeKosdaqPercent = ((baseKosdaq - 850) / 850 * 100).toFixed(2);
+      const isKosdaqUp = changeKosdaqPercent >= 0;
+
+      kosdaqVal.innerText = baseKosdaq.toFixed(2);
+      kosdaqVal.className = isKosdaqUp ? "font-bold text-stockRed" : "font-bold text-stockBlue";
+      kosdaqChange.innerText = `${isKosdaqUp ? '+' : ''}${changeKosdaqPercent}%`;
+      kosdaqChange.className = `text-[10px] font-semibold ${isKosdaqUp ? 'text-stockRed' : 'text-stockBlue'}`;
+    }
+
+    /*************************************************************
+     * 4. 데이터 갱신 (Refresh) 및 토스트 메시지
+     *************************************************************/
+    function refreshData() {
+      stockList.forEach(stock => {
+        const variation = (Math.random() * 10 - 5) / 100; // -0.05 ~ +0.05
+        stock.price = Math.round(stock.price * (1 + variation) / 100) * 100;
+
+        const rateVariation = (Math.random() * 4 - 2);
+        stock.expectRate = Math.max(1, Math.min(45, parseFloat((stock.expectRate + rateVariation).toFixed(1))));
+
+        const confidenceVariation = Math.floor(Math.random() * 6 - 3);
+        stock.confidence = Math.max(65, Math.min(99, stock.confidence + confidenceVariation));
+
+        stock.history[stock.history.length - 1] = stock.price;
+        for(let i=0; i < stock.history.length - 1; i++) {
+          const innerVar = (Math.random() * 4 - 2) / 100;
+          stock.history[i] = Math.round(stock.history[i] * (1 + innerVar) / 100) * 100;
+        }
+
+        if(stock.direction === "UP") {
+          stock.targetPrice = Math.round(stock.price * (1 + (stock.expectRate / 100)) / 100) * 100;
+          stock.stopLoss = Math.round(stock.price * 0.9 / 100) * 100;
+        } else {
+          stock.targetPrice = Math.round(stock.price * 1.05 / 100) * 100;
+          stock.stopLoss = Math.round(stock.price * (1 - (Math.abs(stock.expectRate) / 100)) / 100) * 100;
+        }
+      });
+
+      generateVirtualIndices();
+      renderTop3Section();
+      renderStockGrid();
+
+      if (activeDetailStockId) {
+        loadStockDetail(activeDetailStockId, false);
+      }
+
+      showToast("AI가 최신 뉴스 기사와 주가 그래프를 바탕으로 예측 데이터를 업데이트했습니다.");
+    }
+
+    function showToast(message) {
+      toastMsg.innerText = message;
+      toastNoti.className = toastNoti.className.replace("translate-y-12 opacity-0 pointer-events-none", "translate-y-0 opacity-100");
+      
+      setTimeout(() => {
+        toastNoti.className = toastNoti.className.replace("translate-y-0 opacity-100", "translate-y-12 opacity-0 pointer-events-none");
+      }, 4000);
+    }
+
+    /*************************************************************
+     * 5. 렌더링 엔진 (대시보드 Top 3 및 메인 리스트)
+     *************************************************************/
+    function renderTop3Section() {
+      const sortedUp = [...stockList]
+        .filter(s => s.direction === "UP")
+        .sort((a, b) => b.expectRate - a.expectRate)
+        .slice(0, 3);
+
+      const sortedDown = [...stockList]
+        .filter(s => s.direction === "DOWN")
+        .sort((a, b) => b.expectRate - a.expectRate)
+        .slice(0, 3);
+
+      // 상승 렌더링
+      riseContainer.innerHTML = sortedUp.map((stock, index) => {
+        const isBookmarked = bookmarks.includes(stock.id);
+        const starIcon = isBookmarked ? 'fa-solid fa-star text-amber-500' : 'fa-regular fa-star text-slate-400';
+        return `
+          <div class="bg-white hover:bg-slate-50 border border-slate-200 hover:border-stockRed/40 rounded-xl p-3.5 flex items-center justify-between cursor-pointer transform hover:-translate-y-1 transition-all shadow-sm active:scale-98" onclick="openStockDetail('${stock.id}')">
+            <div class="flex items-center space-x-3">
+              <span class="text-sm font-black text-stockRed font-mono bg-rose-50 w-6 h-6 rounded-full flex items-center justify-center">${index + 1}</span>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm md:text-base">${stock.name}</span>
+                  <span class="text-[10px] text-slate-500 font-mono font-semibold">${stock.code}</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5 line-clamp-1 font-medium"><i class="fa-solid fa-wand-magic-sparkles text-[10px] text-stockRed/80 mr-1"></i>${stock.aiOpinion}</p>
+              </div>
+            </div>
+            <div class="text-right flex items-center gap-3">
+              <div>
+                <p class="text-xs text-slate-500 font-mono font-semibold">${stock.price.toLocaleString()}원</p>
+                <p class="text-xs font-black text-stockRed font-mono flex items-center justify-end gap-0.5">
+                  <i class="fa-solid fa-arrow-trend-up text-[10px]"></i> +${stock.expectRate}%
+                </p>
+              </div>
+              <button onclick="event.stopPropagation(); toggleBookmark('${stock.id}', this);" class="p-2 hover:bg-slate-100 rounded-lg min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors">
+                <i class="${starIcon}"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 하락 렌더링
+      fallContainer.innerHTML = sortedDown.map((stock, index) => {
+        const isBookmarked = bookmarks.includes(stock.id);
+        const starIcon = isBookmarked ? 'fa-solid fa-star text-amber-500' : 'fa-regular fa-star text-slate-400';
+        return `
+          <div class="bg-white hover:bg-slate-50 border border-slate-200 hover:border-stockBlue/40 rounded-xl p-3.5 flex items-center justify-between cursor-pointer transform hover:-translate-y-1 transition-all shadow-sm active:scale-98" onclick="openStockDetail('${stock.id}')">
+            <div class="flex items-center space-x-3">
+              <span class="text-sm font-black text-stockBlue font-mono bg-blue-50 w-6 h-6 rounded-full flex items-center justify-center">${index + 1}</span>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900 text-sm md:text-base">${stock.name}</span>
+                  <span class="text-[10px] text-slate-500 font-mono font-semibold">${stock.code}</span>
+                </div>
+                <p class="text-xs text-slate-500 mt-0.5 line-clamp-1 font-medium"><i class="fa-solid fa-triangle-exclamation text-[10px] text-stockBlue/80 mr-1"></i>${stock.aiOpinion}</p>
+              </div>
+            </div>
+            <div class="text-right flex items-center gap-3">
+              <div>
+                <p class="text-xs text-slate-500 font-mono font-semibold">${stock.price.toLocaleString()}원</p>
+                <p class="text-xs font-black text-stockBlue font-mono flex items-center justify-end gap-0.5">
+                  <i class="fa-solid fa-arrow-trend-down text-[10px]"></i> -${stock.expectRate}%
+                </p>
+              </div>
+              <button onclick="event.stopPropagation(); toggleBookmark('${stock.id}', this);" class="p-2 hover:bg-slate-100 rounded-lg min-h-[40px] min-w-[40px] flex items-center justify-center transition-colors">
+                <i class="${starIcon}"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderStockGrid() {
+      let filtered = stockList;
+      if (currentFilterTab === "BOOKMARKS") {
+        filtered = filtered.filter(s => bookmarks.includes(s.id));
+        listTitle.innerHTML = `<i class="fa-solid fa-star text-amber-500"></i> 나의 관심 예측 종목 (${filtered.length})`;
+      } else {
+        listTitle.innerHTML = `<i class="fa-solid fa-list text-slate-500"></i> 한국 주가 예측 대상 종목 목록 (${filtered.length})`;
+      }
+
+      if (activeFilterSector !== "ALL") {
+        filtered = filtered.filter(s => s.sector === activeFilterSector);
+      }
+
+      if (activeSearchQuery.trim() !== "") {
+        const query = activeSearchQuery.toLowerCase().trim();
+        filtered = filtered.filter(s => 
+          s.name.toLowerCase().includes(query) || 
+          s.code.toLowerCase().includes(query) || 
+          s.sector.toLowerCase().includes(query)
+        );
+      }
+
+      visibleCountText.innerText = filtered.length;
+
+      if (filtered.length === 0) {
+        stockGrid.innerHTML = "";
+        emptyState.classList.remove("hidden");
+        return;
+      } else {
+        emptyState.classList.add("hidden");
+      }
+
+      stockGrid.innerHTML = filtered.map(stock => {
+        const isUp = stock.direction === "UP";
+        const isBookmarked = bookmarks.includes(stock.id);
+        const starIcon = isBookmarked ? 'fa-solid fa-star text-amber-500' : 'fa-regular fa-star text-slate-400';
+        
+        const badgeClass = isUp 
+          ? "bg-rose-50 text-rose-600 border border-rose-100" 
+          : "bg-blue-50 text-blue-600 border border-blue-100";
+        const trendIcon = isUp ? 'fa-solid fa-arrow-trend-up' : 'fa-solid fa-arrow-trend-down';
+        const colorClass = isUp ? 'text-stockRed' : 'text-stockBlue';
+        const bgHoverClass = isUp ? 'hover:border-stockRed/40 hover:shadow-md' : 'hover:border-stockBlue/40 hover:shadow-md';
+
+        const sectorLabels = { IT: "IT/반도체", BIO: "바이오/헬스", AUTO: "자동차/모빌리티", ENERGY: "2차전지/에너지", PLATFORM: "콘텐츠/플랫폼" };
+        const sectorName = sectorLabels[stock.sector] || stock.sector;
+
+        return `
+          <div class="bg-white/95 backdrop-blur-xs ${bgHoverClass} border border-slate-200/80 rounded-2xl p-4 flex flex-col justify-between cursor-pointer transition-all duration-200 active:scale-98 relative group shadow-sm" onclick="openStockDetail('${stock.id}')">
+            <!-- 상단 바 정보 -->
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-[10px] bg-slate-100 text-slate-600 font-bold px-2 py-0.5 rounded-md border border-slate-200">${sectorName}</span>
+              <button onclick="event.stopPropagation(); toggleBookmark('${stock.id}', this);" class="p-2.5 -m-2 hover:bg-slate-100 rounded-lg min-h-[44px] min-w-[44px] flex items-center justify-center transition-colors" title="즐겨찾기">
+                <i class="${starIcon} text-sm transition-transform active:scale-150"></i>
+              </button>
+            </div>
+
+            <!-- 종목 주가 정보 -->
+            <div class="mb-4">
+              <h4 class="text-base font-extrabold text-slate-900 group-hover:text-amber-600 transition-colors flex items-center gap-1.5">
+                ${stock.name}
+                <span class="text-[11px] font-mono text-slate-500 font-bold">${stock.code}</span>
+              </h4>
+              <div class="flex items-baseline gap-2 mt-1">
+                <span class="text-xl font-black font-mono tracking-tight text-slate-900">${stock.price.toLocaleString()}원</span>
+                <span class="text-xs font-mono font-bold ${colorClass}">
+                  ${isUp ? '▲' : '▼'} ${isUp ? '+' : ''}${(Math.random() * 2).toFixed(2)}%
+                </span>
+              </div>
+            </div>
+
+            <!-- 인공지능 분석 가설 영역 -->
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 mb-4 flex-1 flex flex-col justify-between">
+              <p class="text-xs text-slate-600 leading-snug line-clamp-2 mb-2 font-semibold">
+                ${stock.aiSummary}
+              </p>
+              <div class="flex items-center gap-1">
+                <span class="text-[10px] text-slate-500 font-bold"><i class="fa-solid fa-shield-halved text-[9px] text-emerald-500 mr-0.5"></i>신뢰도 ${stock.confidence}%</span>
+              </div>
+            </div>
+
+            <!-- 하단 핵심 예측률 -->
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+              <span class="text-xs text-slate-500 font-semibold">AI 예상 한도</span>
+              <div class="flex items-center gap-1">
+                <span class="text-xs font-bold ${badgeClass} px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <i class="${trendIcon} text-[10px]"></i>
+                  ${isUp ? '상승' : '하락'} ${stock.expectRate}%
+                </span>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /*************************************************************
+     * 6. 즐겨찾기(북마크) 토글 및 상태 유지
+     *************************************************************/
+    function toggleBookmark(stockId, element) {
+      const index = bookmarks.indexOf(stockId);
+      const starIcon = element.querySelector('i');
+
+      if (index === -1) {
+        bookmarks.push(stockId);
+        starIcon.className = "fa-solid fa-star text-amber-500";
+        starIcon.classList.add("star-active");
+        showToast("관심 종목으로 저장되었습니다.");
+      } else {
+        bookmarks.splice(index, 1);
+        starIcon.className = "fa-regular fa-star text-slate-400";
+        starIcon.classList.remove("star-active");
+        showToast("관심 종목이 해제되었습니다.");
+      }
+
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(bookmarks));
+      updateBookmarkBadge();
+      renderTop3Section();
+      renderStockGrid();
+
+      if (activeDetailStockId === stockId) {
+        updateDrawerBookmarkButton(bookmarks.includes(stockId));
+      }
+    }
+
+    function updateDrawerBookmarkButton(isBookmarked) {
+      const icon = drawerBtnBookmark.querySelector('i');
+      if (isBookmarked) {
+        icon.className = "fa-solid fa-star text-amber-500 text-lg star-active";
+      } else {
+        icon.className = "fa-regular fa-star text-slate-400 text-lg";
+      }
+    }
+
+    /*************************************************************
+     * 7. 슬라이드-인 분석 상세 드로어 & Chart.js 연동
+     *************************************************************/
+    function openStockDetail(stockId) {
+      activeDetailStockId = stockId;
+      loadStockDetail(stockId, true);
+    }
+
+    function loadStockDetail(stockId, triggerSlideIn = true) {
+      const stock = stockList.find(s => s.id === stockId);
+      if (!stock) return;
+
+      const isUp = stock.direction === "UP";
+
+      drawerStockName.innerText = stock.name;
+      drawerStockCode.innerText = stock.code;
+      drawerStockPrice.innerText = `${stock.price.toLocaleString()}원`;
+      
+      updateDrawerBookmarkButton(bookmarks.includes(stock.id));
+
+      if (isUp) {
+        drawerStockBadge.innerText = "상승 돌파 예측";
+        drawerStockBadge.className = "px-3 py-1 rounded-full text-xs font-bold inline-block mb-1 bg-rose-50 text-rose-600 border border-rose-200";
+        drawerStockChanges.innerHTML = `<span class="text-stockRed flex items-center justify-end gap-0.5"><i class="fa-solid fa-caret-up"></i> 강세 예측</span>`;
+        drawerExpectRate.innerHTML = `<i class="fa-solid fa-caret-up text-stockRed"></i><span class="text-stockRed font-black">+${stock.expectRate}%</span>`;
+        drawerTargetPrice.innerText = `${stock.targetPrice.toLocaleString()}원`;
+        drawerTargetPrice.className = "text-sm font-bold font-mono text-stockRed";
+      } else {
+        drawerStockBadge.innerText = "조정 비중 축소";
+        drawerStockBadge.className = "px-3 py-1 rounded-full text-xs font-bold inline-block mb-1 bg-blue-50 text-blue-600 border border-blue-200";
+        drawerStockChanges.innerHTML = `<span class="text-stockBlue flex items-center justify-end gap-0.5"><i class="fa-solid fa-caret-down"></i> 약세 우려</span>`;
+        drawerExpectRate.innerHTML = `<i class="fa-solid fa-caret-down text-stockBlue"></i><span class="text-stockBlue font-black">-${stock.expectRate}%</span>`;
+        drawerTargetPrice.innerText = `${stock.targetPrice.toLocaleString()}원`;
+        drawerTargetPrice.className = "text-sm font-bold font-mono text-slate-700";
+      }
+
+      drawerConfidence.innerText = `${stock.confidence}%`;
+      drawerAiSummary.innerText = stock.aiSummary;
+      drawerStopLoss.innerText = `${stock.stopLoss.toLocaleString()}원`;
+
+      drawerKeywords.innerHTML = stock.keywords.map(kw => {
+        return `<span class="text-xs bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg border border-slate-200 font-semibold">#${kw}</span>`;
+      }).join('');
+
+      drawerNewsList.innerHTML = stock.news.map(n => {
+        return `
+          <a href="${n.url}" target="_blank" rel="noopener noreferrer" class="block bg-slate-50 hover:bg-slate-100 border border-slate-200 p-3 rounded-lg transition-colors group min-h-[44px]">
+            <div class="flex items-start justify-between gap-2">
+              <span class="text-xs text-slate-800 font-bold leading-relaxed group-hover:text-amber-600 transition-colors line-clamp-2">
+                ${n.title}
+              </span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[10px] text-slate-400 group-hover:text-slate-600 mt-1 flex-shrink-0"></i>
+            </div>
+            <div class="flex items-center gap-2 mt-2 text-[10px] text-slate-500">
+              <span class="text-amber-600 font-bold"><i class="fa-solid fa-circle-check text-[9px] mr-0.5"></i>AI 검증된 출처</span>
+              <span>•</span>
+              <span>네이버 금융 연동</span>
+            </div>
+          </a>
+        `;
+      }).join('');
+
+      buildDetailChart(stock);
+
+      if (triggerSlideIn) {
+        drawerOverlay.classList.remove("hidden");
+        setTimeout(() => {
+          drawerOverlay.classList.remove("opacity-0");
+          detailDrawer.classList.remove("translate-x-full");
+        }, 15);
+      }
+    }
+
+    function closeDetailDrawer() {
+      activeDetailStockId = null;
+      drawerOverlay.classList.add("opacity-0");
+      detailDrawer.classList.add("translate-x-full");
+      setTimeout(() => {
+        drawerOverlay.classList.add("hidden");
+      }, 300);
+    }
+
+    function buildDetailChart(stock) {
+      const ctx = document.getElementById('drawer-chart').getContext('2d');
+      const isUp = stock.direction === "UP";
+      const themeColor = isUp ? '#e11d48' : '#2563eb';
+      const gradientColor = isUp ? 'rgba(225, 29, 72, 0.12)' : 'rgba(37, 99, 235, 0.12)';
+
+      const labels = ['6일전', '5일전', '4일전', '3일전', '2일전', '어제', '오늘'];
+
+      if (chartInstance) {
+        chartInstance.destroy();
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: '주가',
+            data: stock.history,
+            borderColor: themeColor,
+            borderWidth: 2.5,
+            pointBackgroundColor: themeColor,
+            pointBorderColor: '#ffffff',
+            pointBorderWidth: 1.5,
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            tension: 0.25,
+            fill: true,
+            backgroundColor: (context) => {
+              const chart = context.chart;
+              const {ctx, chartArea} = chart;
+              if (!chartArea) return null;
+              const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+              gradient.addColorStop(0, gradientColor);
+              gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+              return gradient;
+            }
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#1e293b',
+              titleColor: '#94a3b8',
+              bodyColor: '#f8fafc',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 10,
+              displayColors: false,
+              callbacks: {
+                label: function(context) {
+                  return `주가: ${context.parsed.y.toLocaleString()}원`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: '#64748b', font: { size: 10, weight: '600' } }
+            },
+            y: {
+              grid: { color: '#f1f5f9' },
+              ticks: { 
+                color: '#64748b', 
+                font: { size: 10, weight: '600' },
+                callback: function(value) {
+                  return value.toLocaleString();
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    /*************************************************************
+     * 8. 이벤트 등록 및 사용자 인터랙션 리스너
+     *************************************************************/
+    function registerEvents() {
+      btnRefresh.addEventListener("click", () => {
+        refreshData();
+      });
+
+      tabAll.addEventListener("click", () => {
+        currentFilterTab = "ALL";
+        tabAll.className = "tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md bg-white text-slate-900 shadow-sm min-h-[44px]";
+        tabBookmarks.className = "tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md text-slate-500 hover:text-slate-900 min-h-[44px] flex items-center gap-1.5";
+        renderStockGrid();
+      });
+
+      tabBookmarks.addEventListener("click", () => {
+        currentFilterTab = "BOOKMARKS";
+        tabBookmarks.className = "tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md bg-white text-slate-900 shadow-sm min-h-[44px] flex items-center gap-1.5";
+        tabAll.className = "tab-btn px-4 py-2 text-xs md:text-sm font-bold rounded-md text-slate-500 hover:text-slate-900 min-h-[44px]";
+        renderStockGrid();
+      });
+
+      searchInput.addEventListener("input", (e) => {
+        activeSearchQuery = e.target.value;
+        renderStockGrid();
+      });
+
+      sectorFilter.addEventListener("change", (e) => {
+        activeFilterSector = e.target.value;
+        renderStockGrid();
+      });
+
+      btnCloseDrawer.addEventListener("click", () => {
+        closeDetailDrawer();
+      });
+
+      drawerOverlay.addEventListener("click", () => {
+        closeDetailDrawer();
+      });
+
+      drawerBtnBookmark.addEventListener("click", () => {
+        if (activeDetailStockId) {
+          toggleBookmark(activeDetailStockId, drawerBtnBookmark);
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && activeDetailStockId) {
+          closeDetailDrawer();
+        }
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      init();
+    });
+  </script>
+</body>
+</html>
